@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A practical PortSwigger Web Security Academy walkthrough for the 2FA broken logic lab.">
+  <title>2FA Broken Logic | PortSwigger Lab Write-up</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526174;
+      --line: #dce4ed;
+      --paper: #fff;
+      --canvas: #f3f6fa;
+      --blue: #1769aa;
+      --blue-soft: #eaf3fb;
+      --orange: #e36a36;
+      --green: #18794e;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--blue); }
+
+    .topbar {
+      border-bottom: 1px solid var(--line);
+      background: var(--paper);
+    }
+
+    .topbar-inner, main, footer {
+      width: min(940px, calc(100% - 36px));
+      margin: 0 auto;
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 64px;
+      gap: 20px;
+    }
+
+    .brand {
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 750;
+      letter-spacing: .02em;
+      text-decoration: none;
+    }
+
+    .top-link {
+      font-size: 14px;
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    main { padding: 46px 0 64px; }
+
+    .hero {
+      padding: 34px 38px;
+      border: 1px solid var(--line);
+      border-top: 4px solid var(--orange);
+      border-radius: 12px;
+      background: var(--paper);
+      box-shadow: 0 8px 26px rgb(23 32 51 / 5%);
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--orange);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 3rem);
+      line-height: 1.15;
+      letter-spacing: -.04em;
+    }
+
+    .intro {
+      max-width: 720px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 18px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 22px;
+    }
+
+    .badge {
+      padding: 4px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .notice {
+      margin: 22px 0 34px;
+      padding: 14px 18px;
+      border-left: 4px solid var(--blue);
+      border-radius: 0 8px 8px 0;
+      background: var(--blue-soft);
+      color: #244260;
+      font-size: 14px;
+    }
+
+    section {
+      margin-top: 30px;
+      padding: 28px 32px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 1.45rem;
+      line-height: 1.3;
+      letter-spacing: -.02em;
+    }
+
+    h3 {
+      margin: 24px 0 8px;
+      font-size: 1.05rem;
+    }
+
+    p { margin: 10px 0; }
+    ul, ol { padding-left: 24px; }
+    li { margin: 8px 0; padding-left: 3px; }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #edf2f7;
+      color: #172033;
+      font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 16px 0;
+      padding: 18px;
+      border: 1px solid #263449;
+      border-radius: 9px;
+      background: #172033;
+      color: #edf4ff;
+      font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    pre code { padding: 0; background: transparent; color: inherit; }
+
+    .steps {
+      counter-reset: step;
+      list-style: none;
+      padding: 0;
+    }
+
+    .steps li {
+      position: relative;
+      min-height: 34px;
+      margin: 18px 0;
+      padding: 0 0 0 48px;
+    }
+
+    .steps li::before {
+      position: absolute;
+      top: -2px;
+      left: 0;
+      display: grid;
+      width: 30px;
+      height: 30px;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--blue-soft);
+      color: var(--blue);
+      content: counter(step);
+      counter-increment: step;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .figure {
+      margin: 22px 0 0;
+    }
+
+    .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f8fafc;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .callout {
+      margin: 16px 0;
+      padding: 15px 18px;
+      border: 1px solid #b8e3cc;
+      border-radius: 8px;
+      background: #effaf3;
+      color: #20583c;
+    }
+
+    footer {
+      padding: 0 0 34px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 600px) {
+      .topbar-inner, main, footer { width: min(100% - 24px, 940px); }
+      main { padding-top: 24px; }
+      .hero { padding: 26px 22px; }
+      section { padding: 23px 20px; }
+      .intro { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">WEB SECURITY NOTES</a>
+      <a class="top-link" href="https://portswigger.net/web-security/authentication/multi-factor/lab-2fa-broken-logic">Open the lab ↗</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <article>
+      <header class="hero">
+        <p class="eyebrow">PortSwigger Web Security Academy · Authentication</p>
+        <h1>2FA broken logic</h1>
+        <p class="intro">How a client-controlled account selector can detach a one-time verification code from the identity that completed the first authentication step.</p>
+        <div class="badges" aria-label="Lab details">
+          <span class="badge">Difficulty: Apprentice</span>
+          <span class="badge">Topic: Multi-factor authentication</span>
+          <span class="badge">Tool: Burp Suite</span>
+        </div>
+      </header>
+
+      <aside class="notice">
+        <strong>Authorized practice only.</strong> This walkthrough is for the intentionally vulnerable PortSwigger Web Security Academy lab linked above. Use the described testing techniques only in that lab or in systems where you have explicit permission.
+      </aside>
+
+      <section>
+        <h2>Lab objective</h2>
+        <p>Access Carlos's account page by taking advantage of the lab's flawed two-factor authentication flow.</p>
+        <p><strong>Lab-provided credentials:</strong> <code>wiener:peter</code><br>
+        <strong>Target account:</strong> <code>carlos</code></p>
+      </section>
+
+      <section>
+        <h2>What is wrong?</h2>
+        <p>The second-factor step uses a client-controlled <code>verify</code> value to identify the account being verified. The server does not reliably bind that identity to the user who passed the password step. As a result, a request in an attacker's own login flow can be made to verify Carlos instead.</p>
+        <p>The lab also permits enough code guesses to enumerate the short numeric MFA code. A correct code produces a different response from an incorrect guess, making the result recognizable in Burp Intruder.</p>
+        <div class="callout"><strong>Security principle:</strong> the identity being verified at the MFA step must come from trusted server-side login state—not from a value the browser can freely change.</div>
+      </section>
+
+      <section>
+        <h2>Step-by-step solution</h2>
+        <ol class="steps">
+          <li>Start Burp Suite and sign in with the lab credentials <code>wiener:peter</code>. Use Proxy history to inspect the two-factor flow, especially the <code>GET /login2</code> and <code>POST /login2</code> requests and the <code>verify</code> value.</li>
+          <li>Log out. Send the <code>GET /login2</code> request to Repeater, change <code>verify</code> to <code>carlos</code>, and send it. This causes the lab to generate a temporary verification code for Carlos.</li>
+          <li>Return to the login page, sign in as <code>wiener</code>, and submit an incorrect MFA code. In Proxy history, find the resulting <code>POST /login2</code> request and send it to Intruder.</li>
+          <li>In Intruder, set the <code>verify</code> value to <code>carlos</code>. Mark only the <code>mfa-code</code> value as the payload position. Configure a numeric payload from <code>0000</code> through <code>9999</code>, preserving leading zeroes, and start the attack.</li>
+          <li>Compare the responses. The valid code produces a <code>302</code> redirect, unlike the normal invalid-code responses. Select that result and use Burp's option to load the response in the browser.</li>
+          <li>In the browser, open <strong>My account</strong>. The lab should confirm that it is solved.</li>
+        </ol>
+
+        <h3>Request shape</h3>
+        <p>The exact cookies and headers are session-specific. The important part is that the identity selector names Carlos while the code value is varied:</p>
+        <pre><code>POST /login2 HTTP/2
+Host: &lt;your-lab-host&gt;
+Cookie: Verify=carlos; session=&lt;your-session&gt;
+Content-Type: application/x-www-form-urlencoded
+
+mfa-code=§0000§</code></pre>
+        <p>In Intruder, configure the payload generator to produce four-digit values, including leading zeroes. Do not reuse the example placeholders as literal session data.</p>
+
+        <figure class="figure">
+          <img src="assets/intruder-results.png" alt="Cropped Burp Intruder results showing a 302 response for a candidate MFA code">
+          <figcaption>Intruder results: the successful guess stands out with a 302 response. The request editor and session cookie have been excluded from the screenshot.</figcaption>
+        </figure>
+
+        <figure class="figure">
+          <img src="assets/lab-solved.png" alt="PortSwigger lab page displaying the solved banner and Carlos account page">
+          <figcaption>Completion evidence from the lab. Desktop panels, the lab host, and the account email address have been removed or redacted.</figcaption>
+        </figure>
+      </section>
+
+      <section>
+        <h2>Why the attack succeeds</h2>
+        <p>The application treats the <code>verify</code> selector as authoritative during the second factor instead of linking the MFA challenge to the identity authenticated in the first step. Because the challenge and identity are not securely bound, changing that selector redirects verification to Carlos's account. The weakly protected short code can then be discovered by trying the allowed numeric range and recognizing the success response.</p>
+      </section>
+
+      <section>
+        <h2>How to prevent this</h2>
+        <ul>
+          <li>Bind each MFA challenge to the authenticated user and login transaction in server-side state; do not accept a client-supplied username as the authority for the challenge.</li>
+          <li>Make codes short-lived, single-use, and valid only for the specific pending authentication transaction and account.</li>
+          <li>Apply strict per-account and per-challenge attempt limits, progressive delays, and monitoring to prevent code enumeration.</li>
+          <li>Invalidate pending challenges on logout, successful verification, expiry, or a new login attempt.</li>
+          <li>Return consistent error responses for invalid codes without exposing whether a guessed account or code was valid.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>References</h2>
+        <ul>
+          <li><a href="https://portswigger.net/web-security/authentication/multi-factor/lab-2fa-broken-logic">PortSwigger lab: 2FA broken logic</a></li>
+          <li><a href="https://portswigger.net/web-security/authentication/multi-factor">PortSwigger: vulnerabilities in multi-factor authentication</a></li>
+          <li><a href="https://portswigger.net/burp/documentation/desktop/tools/intruder">Burp Suite documentation: Intruder</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer>
+    <p>Educational lab notes. The screenshots are cropped versions of the author's supplied lab evidence.</p>
+  </footer>
+</body>
+</html>
