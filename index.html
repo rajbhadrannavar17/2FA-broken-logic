@@ -274,32 +274,42 @@
       </section>
 
       <section>
-        <h2>What is wrong?</h2>
-        <p>The second-factor step uses a client-controlled <code>verify</code> value to identify the account being verified. The server does not reliably bind that identity to the user who passed the password step. As a result, a request in an attacker's own login flow can be made to verify Carlos instead.</p>
-        <p>The lab also permits enough code guesses to enumerate the short numeric MFA code. A correct code produces a different response from an incorrect guess, making the result recognizable in Burp Intruder.</p>
-        <div class="callout"><strong>Security principle:</strong> the identity being verified at the MFA step must come from trusted server-side login state—not from a value the browser can freely change.</div>
+        <h2>Understand the flaw</h2>
+        <p>A secure flow keeps the account identity attached to the pending login on the server: credentials for one account create an MFA challenge for that same account, and the code is checked against that challenge.</p>
+        <p>In this lab, the second-factor flow also trusts a client-controlled <code>verify</code> identity selector. The browser can change this value after the first factor, and the application uses the changed identity when generating or checking the MFA code. This breaks the link between the account whose password was checked and the account whose second factor is being verified.</p>
+        <pre><code>Expected:  credentials for wiener → MFA challenge bound to wiener → verify wiener
+Lab behavior: credentials for wiener → editable verify selector → verify carlos</code></pre>
+        <p>There is a second weakness: the lab accepts enough guesses to enumerate its short numeric code. Together, the identity mix-up and distinguishable success response let the lab be solved without Carlos logging in.</p>
+        <div class="callout"><strong>Key distinction:</strong> this is not password cracking. The first factor is your own lab account; the flaw is that the second-factor check can be aimed at a different account.</div>
       </section>
 
       <section>
         <h2>Step-by-step solution</h2>
         <ol class="steps">
-          <li>Start Burp Suite and sign in with the lab credentials <code>wiener:peter</code>. Use Proxy history to inspect the two-factor flow, especially the <code>GET /login2</code> and <code>POST /login2</code> requests and the <code>verify</code> value.</li>
-          <li>Log out. Send the <code>GET /login2</code> request to Repeater, change <code>verify</code> to <code>carlos</code>, and send it. This causes the lab to generate a temporary verification code for Carlos.</li>
-          <li>Return to the login page, sign in as <code>wiener</code>, and submit an incorrect MFA code. In Proxy history, find the resulting <code>POST /login2</code> request and send it to Intruder.</li>
-          <li>In Intruder, set the <code>verify</code> value to <code>carlos</code>. Mark only the <code>mfa-code</code> value as the payload position. Configure a numeric payload from <code>0000</code> through <code>9999</code>, preserving leading zeroes, and start the attack.</li>
-          <li>Compare the responses. The valid code produces a <code>302</code> redirect, unlike the normal invalid-code responses. Select that result and use Burp's option to load the response in the browser.</li>
-          <li>In the browser, open <strong>My account</strong>. The lab should confirm that it is solved.</li>
+          <li><strong>Trace the normal login.</strong> Start Burp, sign in as <code>wiener</code> with <code>peter</code>, and inspect Proxy history. Follow the transition from <code>POST /login</code> to the MFA step. Find the account selector in the <code>/login2</code> traffic. In the captured verification request for this write-up, it is the <code>Verify</code> cookie.</li>
+          <li><strong>Request a challenge for Carlos.</strong> Log out, send the lab's <code>GET /login2</code> request to Repeater, change the <code>Verify</code> cookie value to <code>carlos</code>, and send it. This makes the lab generate the temporary MFA code for Carlos. Keep the existing session cookie and other request data unchanged.</li>
+          <li><strong>Capture the verification request.</strong> Sign in again as <code>wiener</code> and submit an incorrect MFA code. Find the resulting <code>POST /login2</code> request in Proxy history and send it to Intruder.</li>
+          <li><strong>Keep the target identity and vary only the code.</strong> In the <code>POST /login2</code> request, set the <code>Verify</code> cookie to <code>carlos</code>. Mark only the <code>mfa-code</code> value as the payload position. This separation matters: the target identity stays fixed while Intruder tests candidate codes.</li>
+          <li><strong>Run the lab's code range.</strong> Configure a numeric payload from <code>0000</code> through <code>9999</code>, using four digits so leading zeroes are retained, then start the Intruder attack.</li>
+          <li><strong>Identify the successful response.</strong> Compare status, redirect location, and response length. In the supplied capture, the accepted code returns <code>302</code> while ordinary rejected guesses return <code>200</code>. Select the successful result and use Burp's option to load the response in the browser.</li>
+          <li><strong>Confirm completion.</strong> Open <strong>My account</strong>. The page should show Carlos's account and the lab should display its solved confirmation.</li>
         </ol>
 
-        <h3>Request shape</h3>
-        <p>The exact cookies and headers are session-specific. The important part is that the identity selector names Carlos while the code value is varied:</p>
+        <h3>What to look for in the request</h3>
+        <p>Session cookies and headers are unique to each lab instance. In the supplied capture, the relevant values have this shape:</p>
         <pre><code>POST /login2 HTTP/2
 Host: &lt;your-lab-host&gt;
-Cookie: Verify=carlos; session=&lt;your-session&gt;
+Cookie: Verify=carlos; session=&lt;your-session-cookie&gt;
 Content-Type: application/x-www-form-urlencoded
 
 mfa-code=§0000§</code></pre>
-        <p>In Intruder, configure the payload generator to produce four-digit values, including leading zeroes. Do not reuse the example placeholders as literal session data.</p>
+        <p><code>Verify=carlos</code> selects the account being checked; <code>mfa-code</code> is the value being guessed. The placeholders above are illustrative—use your own lab host and session cookie.</p>
+
+        <h3>Successful response indicator</h3>
+        <p>Use the response as evidence rather than assuming a particular payload is correct. The successful result in this lab redirects to Carlos's account:</p>
+        <pre><code>HTTP/2 302 Found
+Location: /my-account?id=carlos</code></pre>
+        <p>Response details can vary between lab instances, so compare the candidate response with the rejected responses in the same Intruder run.</p>
 
         <figure class="figure">
           <img src="assets/intruder-results.png" alt="Cropped Burp Intruder results showing a 302 response for a candidate MFA code">
@@ -314,7 +324,7 @@ mfa-code=§0000§</code></pre>
 
       <section>
         <h2>Why the attack succeeds</h2>
-        <p>The application treats the <code>verify</code> selector as authoritative during the second factor instead of linking the MFA challenge to the identity authenticated in the first step. Because the challenge and identity are not securely bound, changing that selector redirects verification to Carlos's account. The weakly protected short code can then be discovered by trying the allowed numeric range and recognizing the success response.</p>
+        <p>The server does not enforce one continuous identity across password authentication, MFA challenge creation, and MFA verification. It accepts the client-provided selector as the authority for the second step, so a session started with the lab user's credentials can be used to request and verify a challenge for Carlos. The short code and response difference make that challenge guessable in this intentionally vulnerable lab.</p>
       </section>
 
       <section>
@@ -334,13 +344,11 @@ mfa-code=§0000§</code></pre>
           <li><a href="https://portswigger.net/web-security/authentication/multi-factor/lab-2fa-broken-logic">PortSwigger lab: 2FA broken logic</a></li>
           <li><a href="https://portswigger.net/web-security/authentication/multi-factor">PortSwigger: vulnerabilities in multi-factor authentication</a></li>
           <li><a href="https://portswigger.net/burp/documentation/desktop/tools/intruder">Burp Suite documentation: Intruder</a></li>
+          <li><a href="https://github.com/frank-leitner/portswigger-websecurity-academy/blob/main/02-authentication/2FA_broken_logic/README.md">Example walkthrough used as a structural reference</a></li>
         </ul>
       </section>
     </article>
   </main>
 
-  <footer>
-    <p>Educational lab notes. The screenshots are cropped versions of the author's supplied lab evidence.</p>
-  </footer>
 </body>
 </html>
