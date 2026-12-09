@@ -1,17 +1,9 @@
 # PortSwigger: 2FA broken logic
 
-A self-contained GitHub Pages write-up for the PortSwigger Web Security Academy **2FA broken logic** lab.
+Write-up for the 2FA broken logic lab in PortSwigger Web Security Academy.
 
-## View locally
+## GitHub Pages
 
-Open `index.html` in a browser. The page has no external runtime dependencies.
-
-## Publish with GitHub Pages
-
-In the repository settings, set **Pages → Build and deployment → Source** to **Deploy from a branch**, select the `main` branch and `/ (root)` folder, then save. GitHub Pages should publish at:
+In **Settings → Pages**, choose **Deploy from a branch**, then select `main` and `/(root)`.
 
 <https://rajbhadrannavar17.github.io/2FA-broken-logic/>
-
-## Evidence
-
-The screenshots in `assets/` were cropped to remove desktop panels and sensitive browser/request details. The account email and lab hostname are not published.
